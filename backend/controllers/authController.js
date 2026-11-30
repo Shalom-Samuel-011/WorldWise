@@ -9,6 +9,18 @@ const jwt = require("jsonwebtoken");
 
 const appError = require("../utils/appError");
 
+function getPublicUser(user) {
+    return {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        phoneNumber: user.phoneNumber,
+        avatar: user.avatar,
+        hasPassword: user.hasPassword !== false,
+        role: user.role,
+    };
+}
+
 const signToken = function (payload) {
     return jwt.sign(payload, process.env.JWT_STRING, {
         expiresIn: process.env.JWT_EXPIRES,
@@ -59,7 +71,7 @@ exports.signup = async function (req, res) {
     signAndSendToken(
         res,
         { id: newUser._id },
-        newUser,
+        getPublicUser(newUser),
         "user sucessfully created!",
     );
 };
@@ -80,7 +92,9 @@ exports.login = async function (req, res, next) {
 
     // fetching the user
 
-    const user = await userModel.findOne({ email }).select("+password");
+    const user = await userModel
+        .findOne({ email: email.trim().toLowerCase() })
+        .select("+password");
 
     if (!user) {
         return next(
@@ -99,7 +113,7 @@ exports.login = async function (req, res, next) {
 
     // logging user in
 
-    signAndSendToken(res, { id: user._id }, user);
+    signAndSendToken(res, { id: user._id }, getPublicUser(user));
 };
 
 exports.forgotPassword = async function (req, res, next) {
@@ -374,8 +388,6 @@ exports.protected = async function (req, res, next) {
     // checking if the password has been changed since the issueing of the token
 
     const user = await userModel.findById(data.id);
-    console.log(user);
-    console.log(data);
 
     if (user.passwordChanged(data.iat)) {
         return next(

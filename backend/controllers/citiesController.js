@@ -18,12 +18,10 @@ function ensureCloudinaryConfigured(
 }
 
 exports.getCities = async function (req, res) {
-    console.log(req.user);
-    const cities = await citiesModel.find({ user: req.user._id });
+    const cities = await citiesModel.find({ user: req.user._id }).lean();
 
-    res.status(201).json({
+    res.status(200).json({
         status: "success",
-        message: "ye lo",
         length: cities.length,
         cities,
     });

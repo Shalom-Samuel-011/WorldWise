@@ -31,6 +31,7 @@ app.use(
             "https://world-wise-shalom23.vercel.app",
         ],
         credentials: true,
+        maxAge: 600,
     }),
 );
 

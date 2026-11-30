@@ -1,4 +1,4 @@
-import { createContext, useEffect, useReducer } from "react";
+import { createContext, useEffect, useReducer, useRef } from "react";
 import { API_BASE_URL, getAuthHeaders } from "../api";
 
 const AuthContext = createContext();
@@ -41,8 +41,10 @@ function reducer(state, action) {
 function AuthProvider({ children }) {
     const [state, dispatch] = useReducer(reducer, null, getInitialState);
     const { user, isAuthenticated } = state;
+    const shouldRefreshProfile = useRef(true);
 
     function login(user, token) {
+        shouldRefreshProfile.current = false;
         const sessionUser = {
             name: user.name,
             email: user.email,
@@ -63,13 +65,15 @@ function AuthProvider({ children }) {
     }
 
     function logout() {
+        shouldRefreshProfile.current = false;
         dispatch({ type: "logout" });
         localStorage.removeItem("jwt");
         localStorage.removeItem("user");
     }
 
     useEffect(() => {
-        if (!isAuthenticated) return undefined;
+        if (!isAuthenticated || !shouldRefreshProfile.current)
+            return undefined;
 
         const controller = new AbortController();
         fetch(`${API_BASE_URL}/users/profile`, {
