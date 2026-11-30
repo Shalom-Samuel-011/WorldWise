@@ -11,62 +11,91 @@ export default function LocationSearch({ onSelect }) {
 
     useEffect(() => () => requestController.current?.abort(), []);
 
-    async function handleSubmit(event) {
-        event.preventDefault();
+    useEffect(() => {
         const searchTerm = query.trim();
-        if (searchTerm.length < 2) {
-            setError("Enter at least 2 characters to search.");
+
+        if (!searchTerm) {
+            requestController.current?.abort();
             setResults([]);
+            setError("");
+            setIsLoading(false);
             return;
         }
 
-        requestController.current?.abort();
-        const controller = new AbortController();
-        requestController.current = controller;
-        setError("");
-        setResults([]);
-        setIsLoading(true);
+        const debounceId = window.setTimeout(async () => {
+            requestController.current?.abort();
+            const controller = new AbortController();
+            requestController.current = controller;
+            setError("");
+            setResults([]);
 
-        try {
-            const waitTime = Math.max(
-                0,
-                1100 - (Date.now() - lastRequestAt.current),
-            );
-            if (waitTime)
-                await new Promise((resolve) => setTimeout(resolve, waitTime));
-            if (controller.signal.aborted) return;
-
-            lastRequestAt.current = Date.now();
-            const params = new URLSearchParams({
-                q: searchTerm,
-                format: "jsonv2",
-                limit: "5",
-                addressdetails: "1",
-            });
-            const response = await fetch(
-                `https://nominatim.openstreetmap.org/search?${params}`,
-                {
-                    headers: { Accept: "application/json" },
-                    signal: controller.signal,
-                },
-            );
-            if (!response.ok) throw new Error("Place search is unavailable.");
-
-            const places = await response.json();
-            if (!places.length) {
-                setError("No matching places found.");
-                return;
-            }
-
-            setResults(places);
-        } catch (searchError) {
-            if (searchError.name !== "AbortError")
-                setError(
-                    searchError.message || "Could not search for that place.",
+            try {
+                const waitTime = Math.max(
+                    0,
+                    1100 - (Date.now() - lastRequestAt.current),
                 );
-        } finally {
-            if (requestController.current === controller) setIsLoading(false);
-        }
+                if (waitTime)
+                    await new Promise((resolve) =>
+                        setTimeout(resolve, waitTime),
+                    );
+                if (controller.signal.aborted) return;
+
+                setIsLoading(true);
+                lastRequestAt.current = Date.now();
+                const params = new URLSearchParams({
+                    q: searchTerm,
+                    format: "jsonv2",
+                    limit: "5",
+                    addressdetails: "1",
+                });
+                const response = await fetch(
+                    `https://nominatim.openstreetmap.org/search?${params}`,
+                    {
+                        headers: { Accept: "application/json" },
+                        signal: controller.signal,
+                    },
+                );
+                if (!response.ok)
+                    throw new Error("Place search is unavailable.");
+
+                const places = await response.json();
+                if (controller.signal.aborted) return;
+
+                const normalizedQuery = searchTerm.toLowerCase();
+                const matchingPlaces = places.filter((place) => {
+                    const name = String(place.name || "").toLowerCase();
+                    const displayName = String(
+                        place.display_name || "",
+                    ).toLowerCase();
+                    return (
+                        name.includes(normalizedQuery) ||
+                        displayName.includes(normalizedQuery)
+                    );
+                });
+
+                if (!matchingPlaces.length) {
+                    setError("No matching places found.");
+                    return;
+                }
+
+                setResults(matchingPlaces);
+            } catch (searchError) {
+                if (searchError.name !== "AbortError")
+                    setError(
+                        searchError.message ||
+                            "Could not search for that place.",
+                    );
+            } finally {
+                if (requestController.current === controller)
+                    setIsLoading(false);
+            }
+        }, 350);
+
+        return () => window.clearTimeout(debounceId);
+    }, [query]);
+
+    function handleSubmit(event) {
+        event.preventDefault();
     }
 
     function handleSelect(place) {
